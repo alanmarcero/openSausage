@@ -1,4 +1,5 @@
 #pragma once
+#include "MidiCcControls.h"
 #include "PluginProcessor.h"
 #include "SausageLookAndFeel.h"
 #include "SuiteBar.h"
@@ -14,6 +15,9 @@ struct LockableControl final : Base {
     void mouseDrag(const juce::MouseEvent& e) override {
         if (e.mods.isPopupMenu()) return;
         Base::mouseDrag(e);
+    }
+    void mouseDoubleClick(const juce::MouseEvent& e) override {
+        if (!e.mods.isPopupMenu()) Base::mouseDoubleClick(e);
     }
     void mouseUp(const juce::MouseEvent& e) override {
         if (e.mods.isPopupMenu()) return;
@@ -52,9 +56,9 @@ private:
     LockableControl<juce::ComboBox> focus, riseLength;
     LockableControl<juce::TextButton> bypass;
     juce::AudioProcessorValueTreeState::SliderAttachment primaryAttachment, secondaryAttachment;
-    juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
+    MidiCcButtonAttachment bypassAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> saturationMixAttachment, dynamicsAttachment, preDelayAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> focusAttachment, riseLengthAttachment;
+    std::unique_ptr<MidiCcComboBoxAttachment> focusAttachment, riseLengthAttachment;
 };
 
 // A peak meter in dBFS with a 1 s peak hold and a clip light that latches above 0 dBFS.
@@ -117,9 +121,9 @@ private:
     LevelMeter inputMeter {"INPUT"}, outputMeter {"OUTPUT"};
     LockableControl<juce::TextButton> bypass, softClip{"Soft clip"};
     LockableControl<juce::ComboBox> algorithms;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> algorithmAttachment;
+    std::unique_ptr<MidiCcComboBoxAttachment> algorithmAttachment;
     juce::AudioProcessorValueTreeState::SliderAttachment outputAttachment, masterMixAttachment;
-    juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment, softClipAttachment;
+    MidiCcButtonAttachment bypassAttachment, softClipAttachment;
     SuiteBar suite;
     juce::TooltipWindow tooltip {this, 500};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SausageEditor)

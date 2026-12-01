@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "MidiCcSpans.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -81,7 +82,7 @@ void SausageProcessor::handleAsyncUpdate() {
     compare.setLabel({factoryRecipes()[static_cast<std::size_t>(currentProgram)].name, false});
 }
 sausage::RackSettings SausageProcessor::settings(bool hostBypassed) const noexcept {
-    auto value = [this](std::size_t i) { return values[i]->load(std::memory_order_relaxed); };
+    auto value = [this](std::size_t i) { return midiCc.valueFor(values[i]); };
     auto config = sausage::RackSettings {value(0) / 100.0f, value(1) / 100.0f, value(2) / 100.0f, value(3) / 100.0f,
             value(4) / 100.0f, value(5) / 100.0f, value(6) / 100.0f, value(7) / 100.0f, value(8),
             value(9) < 0.5f, value(10) < 0.5f, value(11) < 0.5f, value(12) < 0.5f, hostBypassed || value(13) >= 0.5f,
@@ -120,30 +121,34 @@ SausageProcessor::MusicalClock SausageProcessor::readClock(int samples) {
     return clock;
 }
 
-void SausageProcessor::process(juce::AudioBuffer<float>& buffer, bool hostBypassed) {
+void SausageProcessor::process(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, bool hostBypassed) {
     juce::ScopedNoDenormals noDenormals;
     const auto clock = readClock(buffer.getNumSamples());
     for (int channel = getTotalNumInputChannels(); channel < buffer.getNumChannels(); ++channel) buffer.clear(channel, 0, buffer.getNumSamples());
     if (buffer.getNumSamples() == 0 || getTotalNumInputChannels() == 0) return;
     float input = 0.0f;
     for (int channel = 0; channel < getTotalNumInputChannels(); ++channel) input = juce::jmax(input, buffer.getMagnitude(channel, 0, buffer.getNumSamples()));
-    auto config = settings(hostBypassed);
-    config.risePpq = clock.ppq;
-    config.riseTempo = clock.tempo;
-    config.riseQuartersPerBar = clock.quartersPerBar;
-    config.riseRunning = clock.running;
-    rack.setSettings(config);
-    rack.process(buffer.getWritePointer(0), getTotalNumInputChannels() > 1 ? buffer.getWritePointer(1) : nullptr, buffer.getNumSamples());
+    renderMidiCcSpans(midi, buffer.getNumSamples(), midiCc, [&](int start, int count) {
+        auto config = settings(hostBypassed);
+        const double advance = clock.running ? start * clock.tempo / (60.0 * clockRate) : 0.0;
+        config.risePpq = clock.ppq + advance;
+        config.riseTempo = clock.tempo;
+        config.riseQuartersPerBar = clock.quartersPerBar;
+        config.riseRunning = clock.running;
+        rack.setSettings(config);
+        rack.process(buffer.getWritePointer(0, start),
+                     getTotalNumInputChannels() > 1 ? buffer.getWritePointer(1, start) : nullptr, count);
+    });
     float output = 0.0f;
     for (int channel = 0; channel < getTotalNumInputChannels(); ++channel) output = juce::jmax(output, buffer.getMagnitude(channel, 0, buffer.getNumSamples()));
     std::ranges::for_each(std::array {std::pair {&inputPeak, input}, std::pair {&outputPeak, output}}, [](const auto& meter) {
         auto held = meter.first->load(std::memory_order_relaxed);
         while (meter.second > held && !meter.first->compare_exchange_weak(held, meter.second, std::memory_order_relaxed)) {}
     });
-    gainReduction.store(hostBypassed || values[13]->load() > 0.5f || values[9]->load() > 0.5f ? 0.0f : std::max(0.0f, rack.reductionDb()), std::memory_order_relaxed);
+    gainReduction.store(hostBypassed || midiCc.valueFor(values[13]) > 0.5f || midiCc.valueFor(values[9]) > 0.5f ? 0.0f : std::max(0.0f, rack.reductionDb()), std::memory_order_relaxed);
 }
-void SausageProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { process(buffer, false); }
-void SausageProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { process(buffer, true); }
+void SausageProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) { process(buffer, midi, false); }
+void SausageProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) { process(buffer, midi, true); }
 juce::AudioProcessorParameter* SausageProcessor::getBypassParameter() const { return parameters.getParameter("bypass"); }
 juce::AudioProcessorEditor* SausageProcessor::createEditor() { return new SausageEditor(*this); }
 int SausageProcessor::getNumPrograms() { return static_cast<int>(factoryRecipes().size()); }
@@ -167,6 +172,7 @@ void SausageProcessor::getStateInformation(juce::MemoryBlock& destination) {
     if (!lockedIds.isEmpty()) state.setProperty("lockedParams", lockedIds.joinIntoString(","), nullptr);
     else state.removeProperty("lockedParams", nullptr);
     compare.write(state);
+    midiCc.writeState(state);
     if (const auto xml = state.createXml()) copyXmlToBinary(*xml, destination);
 }
 void SausageProcessor::setStateInformation(const void* data, int bytes) {
@@ -200,6 +206,9 @@ void SausageProcessor::setStateInformation(const void* data, int bytes) {
                     setParamLocked(id.trim(), true);
             }
             state.removeProperty("lockedParams", nullptr);
+            midiCc.restoreState(state);
+            if (auto mappings = state.getChildWithName("MidiCcMappings"); mappings.isValid())
+                state.removeChild(mappings, nullptr);
             parameters.replaceState(state);
             currentProgram = program >= 0 && program < getNumPrograms() ? program : 0;
             editorWidth = static_cast<int>(state.getProperty("editorWidth", 0));

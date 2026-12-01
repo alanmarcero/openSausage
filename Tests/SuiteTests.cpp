@@ -97,7 +97,45 @@ int crossings(SausageProcessor& processor, double ppq, int numerator, int denomi
 }
 }
 
+static void testMidiCc() {
+    SausageProcessor processor;
+    require(processor.acceptsMidi(), "The effect must advertise MIDI input");
+    auto root = processor.parameters.copyState();
+    juce::ValueTree mappings("MidiCcMappings"), mapping("Mapping");
+    mapping.setProperty("id", "output", nullptr);
+    mapping.setProperty("cc", 127, nullptr);
+    mappings.appendChild(mapping, nullptr);
+    root.appendChild(mappings, nullptr);
+    juce::MemoryBlock state;
+    juce::AudioProcessor::copyXmlToBinary(*root.createXml(), state);
+    processor.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    juce::MemoryBlock saved;
+    processor.getStateInformation(saved);
+    const auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), static_cast<int>(saved.getSize()));
+    const auto reloaded = juce::ValueTree::fromXml(*xml).getChildWithName("MidiCcMappings").getChild(0);
+    require(reloaded.getProperty("id").toString() == "output" && static_cast<int>(reloaded.getProperty("cc")) == 127,
+            "A MIDI CC mapping must survive a session round trip");
+    SausageProcessor reference;
+    for (auto* effect : {&processor, &reference})
+        effect->prepareToPlay(48000, 512);
+    juce::AudioBuffer<float> modulated(2, 512), unmodulated(2, 512);
+    for (int channel = 0; channel < 2; ++channel)
+        for (int frame = 0; frame < 512; ++frame)
+            modulated.setSample(channel, frame, 0.3f);
+    unmodulated.makeCopyOf(modulated);
+    juce::MidiBuffer cc, noEvents;
+    cc.addEvent(juce::MidiMessage::controllerEvent(12, 127, 0), 256);
+    processor.processBlock(modulated, cc);
+    reference.processBlock(unmodulated, noEvents);
+    require(std::abs(modulated.getSample(0, 255) - unmodulated.getSample(0, 255)) < 1.0e-6f,
+            "MIDI CC changes audio before its timestamp");
+    require(modulated.getSample(0, 511) < unmodulated.getSample(0, 511) - 0.01f,
+            "MIDI CC does not reach the wet trim");
+    require(std::abs(raw(processor, "output")) < 0.01f, "MIDI CC must preserve the host parameter value");
+}
+
 int runOpenSausageSuiteTests() {
+    testMidiCc();
     const auto& recipes = SausageProcessor::factoryRecipes();
     require(recipes.size() == 48, "Expected 48 factory recipes");
     SausageProcessor processor;

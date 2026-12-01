@@ -167,7 +167,7 @@ ModulePanel::ModulePanel(SausageProcessor& proc, const juce::String& name, const
       amount(proc.parameters.getRawParameterValue(primaryId)), detail(proc.parameters.getRawParameterValue(secondaryId)),
       satMix(proc.parameters.getRawParameterValue("satMix")),
       moduleBypass(proc.parameters.getRawParameterValue(bypassId)), masterBypass(proc.parameters.getRawParameterValue("bypass")), algorithm(proc.parameters.getRawParameterValue("algorithm")),
-      primaryAttachment(proc.parameters, primaryId, primary), secondaryAttachment(proc.parameters, secondaryId, secondary), bypassAttachment(proc.parameters, bypassId, bypass) {
+      primaryAttachment(proc.parameters, primaryId, primary), secondaryAttachment(proc.parameters, secondaryId, secondary), bypassAttachment(proc.parameters, proc.midiCc, bypassId, bypass) {
     auto& state = processor.parameters;
     kind = primaryId == "space" ? 1 : primaryId == "rise" ? 2 : primaryId == "width" ? 3 : 0;
     dial(primary, primaryId, color); dial(secondary, secondaryId, color);
@@ -196,7 +196,7 @@ ModulePanel::ModulePanel(SausageProcessor& proc, const juce::String& name, const
         focus.setTooltip("Neutral saturates the full signal. Keep Low leaves bass mostly clean and saturates highs; Keep High saturates bass and keeps highs cleaner.");
         saturationMixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(state, "satMix", saturationMix);
         dynamicsAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(state, "satDynamics", dynamics);
-        focusAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(state, "satFocus", focus);
+        focusAttachment = std::make_unique<MidiCcComboBoxAttachment>(state, processor.midiCc, "satFocus", focus);
         addAndMakeVisible(saturationMix); addAndMakeVisible(dynamics); addAndMakeVisible(focus);
     } else if (kind == 1) {
         configureHorizontalSlider(preDelay, "preDelay", color, 48, 0);
@@ -211,7 +211,7 @@ ModulePanel::ModulePanel(SausageProcessor& proc, const juce::String& name, const
         riseLength.setTitle("Rise length");
         riseLength.addItemList({"Free", "1 Bar", "2 Bars", "4 Bars", "8 Bars", "16 Bars"}, 1);
         riseLength.setTooltip("Free holds the Rise pitch. 1, 2, 4, 8, or 16 bars sweeps from unison up to Rise, locked to the host tempo.");
-        riseLengthAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(state, "riseLength", riseLength);
+        riseLengthAttachment = std::make_unique<MidiCcComboBoxAttachment>(state, processor.midiCc, "riseLength", riseLength);
         addAndMakeVisible(riseLength);
     }
 }
@@ -221,7 +221,7 @@ void ModulePanel::paint(juce::Graphics& g) {
     const auto bounds = getLocalBounds().toFloat().reduced(1);
     g.setGradientFill(juce::ColourGradient(panel.brighter(0.08f), bounds.getTopLeft(), panel.darker(0.16f), bounds.getBottomLeft(), false));
     g.fillRoundedRectangle(bounds, 8.0f);
-    const bool isBypassed = moduleBypass->load() > 0.5f || masterBypass->load() > 0.5f;
+    const bool isBypassed = processor.midiCc.valueFor(moduleBypass) > 0.5f || processor.midiCc.valueFor(masterBypass) > 0.5f;
     g.setColour(isBypassed ? juce::Colour(0xff3b4649) : accent.withAlpha(0.4f)); g.drawRoundedRectangle(bounds, 8.0f, 1.0f);
     g.setColour(cream.withAlpha(0.06f)); g.drawHorizontalLine(2, 10.0f, bounds.getRight() - 10.0f);
     g.setColour(isBypassed ? juce::Colour(0xff546164) : accent); g.fillRoundedRectangle(16.0f, 16.0f, 4.0f, 34.0f, 2.0f);
@@ -232,7 +232,7 @@ void ModulePanel::paint(juce::Graphics& g) {
         {"HARD-CLIP SATURATION", "TIGHT ROOM", "CLEAN RISE", "BASS-SAFE WIDTH"},
         {"WAVEFOLD SATURATION", "BRIGHT HALL", "FEEDBACK RISE", "MOVING WIDTH"}
     };
-    const auto mode = juce::jlimit(0, 3, static_cast<int>(algorithm->load()));
+    const auto mode = juce::jlimit(0, 3, static_cast<int>(processor.midiCc.valueFor(algorithm)));
     text(g, mode == 0 ? subtitle : descriptions[mode][kind], {20, 57, 210, 22}, 12.5f, juce::Colour(0xffc2d2d6));
     const bool isModuleActive = isActive();
     const auto ledColor = isModuleActive ? accent : juce::Colour(0xff3b4649);
@@ -259,8 +259,8 @@ void ModulePanel::paint(juce::Graphics& g) {
     g.setFont(juce::FontOptions(13.0f)); g.setColour(juce::Colour(0xffc2d0d4));
     if (kind == 0) g.drawFittedText(hint, {128, 290, 126, 52}, juce::Justification::topLeft, 3, 0.95f);
     if (kind == 3) g.drawFittedText(hint, {128, 332, 126, 44}, juce::Justification::topLeft, 3, 0.95f);
-    const auto value = isModuleActive ? (kind == 0 ? std::max(amount->load(), detail->load()) / 100.0f * (satMix->load() / 100.0f) : amount->load() / 100.0f) : 0.0f;
-    const auto secondaryValue = detail->load() / 100.0f;
+    const auto value = isModuleActive ? (kind == 0 ? std::max(processor.midiCc.valueFor(amount), processor.midiCc.valueFor(detail)) / 100.0f * (processor.midiCc.valueFor(satMix) / 100.0f) : processor.midiCc.valueFor(amount) / 100.0f) : 0.0f;
+    const auto secondaryValue = processor.midiCc.valueFor(detail) / 100.0f;
     const auto motion = phase * value;
     const juce::Rectangle<float> iconTray(126.0f, 383.0f, 128.0f, 28.0f);
     g.setColour(juce::Colour(0x550b1114));
@@ -302,16 +302,16 @@ void ModulePanel::paintOverChildren(juce::Graphics& g) {
     paintLockedIndicators(g, *this, processor);
 }
 bool ModulePanel::isActive() const noexcept {
-    if (moduleBypass->load() > 0.5f || masterBypass->load() > 0.5f) return false;
-    if (kind == 0) return (amount->load() > 0.0f || detail->load() > 0.0f) && satMix->load() > 0.0f;
-    if (kind == 2) return amount->load() > 0.0f && detail->load() > 0.0f;
-    return amount->load() > 0.0f;
+    if (processor.midiCc.valueFor(moduleBypass) > 0.5f || processor.midiCc.valueFor(masterBypass) > 0.5f) return false;
+    if (kind == 0) return (processor.midiCc.valueFor(amount) > 0.0f || processor.midiCc.valueFor(detail) > 0.0f) && processor.midiCc.valueFor(satMix) > 0.0f;
+    if (kind == 2) return processor.midiCc.valueFor(amount) > 0.0f && processor.midiCc.valueFor(detail) > 0.0f;
+    return processor.midiCc.valueFor(amount) > 0.0f;
 }
 void ModulePanel::setBeatPhase(float position) {
     const bool active = isActive();
-    const auto value = active ? (kind == 0 ? std::max(amount->load(), detail->load()) * (satMix->load() / 100.0f) : amount->load()) : 0.0f;
-    const std::array<float, 2> header {algorithm->load(), active ? 1.0f : 0.0f};
-    const std::array<float, 3> display {value, detail->load(), position * value};
+    const auto value = active ? (kind == 0 ? std::max(processor.midiCc.valueFor(amount), processor.midiCc.valueFor(detail)) * (processor.midiCc.valueFor(satMix) / 100.0f) : processor.midiCc.valueFor(amount)) : 0.0f;
+    const std::array<float, 2> header {processor.midiCc.valueFor(algorithm), active ? 1.0f : 0.0f};
+    const std::array<float, 3> display {value, processor.midiCc.valueFor(detail), position * value};
     if (header != shownHeader) repaint(20, 57, 232, 22);
     if (display != shownDisplay) repaint(126, 382, 128, 30);
     shownHeader = header;
@@ -320,16 +320,16 @@ void ModulePanel::setBeatPhase(float position) {
 }
 void ModulePanel::dimInactive() {
     juce::String off;
-    if (moduleBypass->load() > 0.5f) off = "Turn on " + title + " to use this.";
-    if (masterBypass->load() > 0.5f) off = masterBypassHint;
+    if (processor.midiCc.valueFor(moduleBypass) > 0.5f) off = "Turn on " + title + " to use this.";
+    if (processor.midiCc.valueFor(masterBypass) > 0.5f) off = masterBypassHint;
     const bool bypassed = off.isNotEmpty();
     setSliderAccent(primary, accent, bypassed);
     setSliderAccent(secondary, accent, bypassed);
-    const bool amountIsZero = amount->load() <= 0.0f, detailIsZero = detail->load() <= 0.0f;
+    const bool amountIsZero = processor.midiCc.valueFor(amount) <= 0.0f, detailIsZero = processor.midiCc.valueFor(detail) <= 0.0f;
     const auto raise = [](const juce::String& knob) { return "Raise " + knob + " to hear this."; };
     showEffect(primary, off, kind == 2 && detailIsZero, raise(secondaryLabel));
     showEffect(secondary, off, (kind == 1 || kind == 3) && amountIsZero, raise(primaryLabel));
-    showEffect(bypass, masterBypass->load() > 0.5f ? masterBypassHint : juce::String(), false, {});
+    showEffect(bypass, processor.midiCc.valueFor(masterBypass) > 0.5f ? masterBypassHint : juce::String(), false, {});
     if (kind == 0) {
         setSliderAccent(saturationMix, accent, bypassed);
         setSliderAccent(dynamics, accent, bypassed);
@@ -366,7 +366,7 @@ SausageEditor::SausageEditor(SausageProcessor& owner)
       risePanel(owner, "Rise", "PITCH + BUILDUP", "rise", "Rise", "riseMix", "Mix", "riseBypass", juce::Colour(0xff48f0c8), "Pitch shift, up to an octave."),
       widthPanel(owner, "Width", "STEREO WIDENER", "width", "Width", "spread", "Spread", "widthBypass", juce::Colour(0xff48f0c8), "Stereo width and spacing."),
       outputAttachment(owner.parameters, "output", output), masterMixAttachment(owner.parameters, "masterMix", masterMix),
-      bypassAttachment(owner.parameters, "bypass", bypass), softClipAttachment(owner.parameters, "softClip", softClip),
+      bypassAttachment(owner.parameters, owner.midiCc, "bypass", bypass), softClipAttachment(owner.parameters, owner.midiCc, "softClip", softClip),
       suite(owner) {
     setLookAndFeel(&look);
     grill = juce::Drawable::createFromImageData(BinaryData::grill_svg, BinaryData::grill_svgSize);
@@ -393,7 +393,7 @@ SausageEditor::SausageEditor(SausageProcessor& owner)
     algorithms.setComponentID("algorithm"); algorithms.setName("Global algorithm"); algorithms.setTitle("Algorithm");
     for (int i = 0; i < 4; ++i) algorithms.addItem(sausage::algorithmNames[i], i + 1);
     algorithms.setTooltip("One algorithm set for all four effects. Classic is the original set. Velvet uses atan and a hall. Punch uses clipping and a short room. Prism uses wavefolding and a brighter hall. Knob settings stay put.");
-    algorithmAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(owner.parameters, "algorithm", algorithms);
+    algorithmAttachment = std::make_unique<MidiCcComboBoxAttachment>(owner.parameters, owner.midiCc, "algorithm", algorithms);
     for (auto* child : std::initializer_list<juce::Component*> {&output, &masterMix, &inputMeter, &outputMeter, &softClip, &bypass, &algorithms, &suite, &suite.presetRow})
         content.addAndMakeVisible(child);
     setWantsKeyboardFocus(true);
@@ -431,18 +431,18 @@ bool SausageEditor::keyPressed(const juce::KeyPress& key) {
     return true;
 }
 bool SausageEditor::isCompressionDimmed() const noexcept {
-    return ownerProcessor.parameters.getRawParameterValue("bypass")->load() > 0.5f
-        || ownerProcessor.parameters.getRawParameterValue("sausageBypass")->load() > 0.5f
-        || ownerProcessor.parameters.getRawParameterValue("fatness")->load() <= 0.0f
-        || ownerProcessor.parameters.getRawParameterValue("satDynamics")->load() <= 0.0f
-        || ownerProcessor.parameters.getRawParameterValue("masterMix")->load() <= 0.0f;
+    return ownerProcessor.midiCc.valueFor("bypass") > 0.5f
+        || ownerProcessor.midiCc.valueFor("sausageBypass") > 0.5f
+        || ownerProcessor.midiCc.valueFor("fatness") <= 0.0f
+        || ownerProcessor.midiCc.valueFor("satDynamics") <= 0.0f
+        || ownerProcessor.midiCc.valueFor("masterMix") <= 0.0f;
 }
 bool SausageEditor::isRackBypassed() const noexcept {
-    if (ownerProcessor.parameters.getRawParameterValue("bypass")->load() > 0.5f) return true;
-    return ownerProcessor.parameters.getRawParameterValue("sausageBypass")->load() > 0.5f
-        && ownerProcessor.parameters.getRawParameterValue("spaceBypass")->load() > 0.5f
-        && ownerProcessor.parameters.getRawParameterValue("riseBypass")->load() > 0.5f
-        && ownerProcessor.parameters.getRawParameterValue("widthBypass")->load() > 0.5f;
+    if (ownerProcessor.midiCc.valueFor("bypass") > 0.5f) return true;
+    return ownerProcessor.midiCc.valueFor("sausageBypass") > 0.5f
+        && ownerProcessor.midiCc.valueFor("spaceBypass") > 0.5f
+        && ownerProcessor.midiCc.valueFor("riseBypass") > 0.5f
+        && ownerProcessor.midiCc.valueFor("widthBypass") > 0.5f;
 }
 void SausageEditor::updateDimming() {
     for (auto* p : {&sausagePanel, &spacePanel, &risePanel, &widthPanel})
@@ -450,25 +450,34 @@ void SausageEditor::updateDimming() {
     const bool rackBypassed = isRackBypassed();
     inputMeter.setBypassed(rackBypassed);
     outputMeter.setBypassed(rackBypassed);
-    const auto off = ownerProcessor.parameters.getRawParameterValue("bypass")->load() > 0.5f ? masterBypassHint : juce::String();
+    const auto off = ownerProcessor.midiCc.valueFor("bypass") > 0.5f ? masterBypassHint : juce::String();
     const bool masterBypassed = off.isNotEmpty();
     setSliderAccent(output, juce::Colour(0xffffbe3b), masterBypassed);
     setSliderAccent(masterMix, juce::Colour(0xff48f0c8), masterBypassed);
-    const bool dry = ownerProcessor.parameters.getRawParameterValue("masterMix")->load() <= 0.0f;
+    const bool dry = ownerProcessor.midiCc.valueFor("masterMix") <= 0.0f;
     showEffect(output, off, dry, "Raise Rack mix to hear this.");
     showEffect(softClip, off, dry, "Raise Rack mix to hear this.");
     showEffect(masterMix, off, false, {});
     showEffect(algorithms, off, false, {});
 }
 void SausageEditor::timerCallback() {
+    const auto refreshControls = [this](auto&& self, juce::Component& parent) -> void {
+        for (auto* control : parent.getChildren()) {
+            const auto& id = control->getComponentID();
+            if (id.isNotEmpty())
+                refreshMidiCcControl(*control, id, ownerProcessor.parameters, ownerProcessor.midiCc);
+            self(self, *control);
+        }
+    };
+    refreshControls(refreshControls, content);
     suite.refresh();
     const float phase = animationPhase();
     for (auto* p : {&sausagePanel, &spacePanel, &risePanel, &widthPanel})
         p->setBeatPhase(phase);
     updateDimming();
-    const bool sausageBypassed = ownerProcessor.parameters.getRawParameterValue("sausageBypass")->load() > 0.5f
-                             || ownerProcessor.parameters.getRawParameterValue("bypass")->load() > 0.5f;
-    const float fat = sausageBypassed ? 0.0f : ownerProcessor.parameters.getRawParameterValue("fatness")->load() / 100.0f;
+    const bool sausageBypassed = ownerProcessor.midiCc.valueFor("sausageBypass") > 0.5f
+                             || ownerProcessor.midiCc.valueFor("bypass") > 0.5f;
+    const float fat = sausageBypassed ? 0.0f : ownerProcessor.midiCc.valueFor("fatness") / 100.0f;
     if (const std::pair<float, float> grillState {phase, fat}; grillState != lastGrillState) {
         lastGrillState = grillState;
         content.repaint(20, 4, 175, 160);
@@ -524,12 +533,17 @@ void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) 
         menu.addSeparator();
         menu.addItem(2, "Unlock all parameters");
     }
+    juce::PopupMenu cc;
+    editor.ownerProcessor.midiCc.addMenuItems(cc, paramId);
+    menu.addSubMenu("MIDI CC", cc);
+
     juce::Component::SafePointer<SausageEditor> safeEditor(&editor);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target),
                        [safeEditor, paramId, locked](int result) {
         if (safeEditor == nullptr || result == 0) return;
         if (result == 1) safeEditor->ownerProcessor.setParamLocked(paramId, !locked);
         else if (result == 2) safeEditor->ownerProcessor.unlockAllParams();
+        else safeEditor->ownerProcessor.midiCc.applyMenuItem(paramId, result);
         safeEditor->lastLockMask = safeEditor->lockMask();
         safeEditor->content.repaint();
     });
@@ -539,9 +553,9 @@ void SausageEditor::paintContent(juce::Graphics& g) {
     g.fillAll(juce::Colour(0xff0d1317));
     g.drawImage(enamel, juce::Rectangle<float>(0, 0, designWidth, designHeight), juce::RectanglePlacement::stretchToFit);
     g.setColour(juce::Colour(0xff0d1317).withAlpha(0.95f)); g.fillRect(0, 0, designWidth, designHeight);
-    const bool sausageBypassed = ownerProcessor.parameters.getRawParameterValue("sausageBypass")->load() > 0.5f
-                             || ownerProcessor.parameters.getRawParameterValue("bypass")->load() > 0.5f;
-    const auto fat = sausageBypassed ? 0.0f : ownerProcessor.parameters.getRawParameterValue("fatness")->load() / 100.0f;
+    const bool sausageBypassed = ownerProcessor.midiCc.valueFor("sausageBypass") > 0.5f
+                             || ownerProcessor.midiCc.valueFor("bypass") > 0.5f;
+    const auto fat = sausageBypassed ? 0.0f : ownerProcessor.midiCc.valueFor("fatness") / 100.0f;
     if (grill) {
         juce::Graphics::ScopedSaveState save(g);
         const float pulse = std::cos(animationPhase());

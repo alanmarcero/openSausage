@@ -27,6 +27,8 @@ Rise Length can stay Free, which holds the pitch you set, or sweep from unison u
 
 DAW sessions recall settings, including both A and B slots. Controls and bypass switches support automation. Undo and Redo step through control changes from the buttons or from Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z. A knob drag or a recipe load is one step. A and B keep two copies of the sound, each with its own undo history; copy either way and switch. Saved presets go in Documents/Alan Marcero/openSausage/Presets. Search lists the factory recipes and your saved presets, and stars bring favorites to the top. Factory recipes stay read-only. The grilled sausage illustration rocks on the host beat and follows tempo changes and seeks. It rests when the host stops. Standalone uses an internal 120 BPM clock. The four effect displays follow the same clock. Drag a knob to adjust it, double-click to reset it, click its value to type, or hover for help. Resize the editor from its corner.
 
+Right-click a parameter control and choose **MIDI CC** to assign CC 0–127 or clear its assignment. Assignments stay with the plugin instance across preset changes and are saved with the DAW session.
+
 The plugin supports mono and stereo audio. Width needs a stereo output, and its added width disappears when summed to mono. Reported latency stays fixed at 87 samples.
 
 ## Formats

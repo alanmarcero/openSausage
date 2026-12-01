@@ -1,4 +1,6 @@
 #pragma once
+
+#include "MidiCcMapping.h"
 #include "ABCompare.h"
 #include "PresetLibrary.h"
 #include "SauceRack.h"
@@ -25,7 +27,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "openSausage"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 12.0; }
@@ -46,6 +48,7 @@ public:
     bool hasAnyLockedParam() const noexcept;
     static const std::vector<SausageRecipe>& factoryRecipes();
     juce::AudioProcessorValueTreeState parameters;
+    MidiCcMapping midiCc {parameters};
     ParameterUndo history;
     ABCompare compare;
     PresetLibrary presets;
@@ -67,6 +70,6 @@ private:
     std::array<std::atomic<float>*, parameterCount> values {};
     std::array<std::atomic<bool>, parameterCount> lockedParams {};
     sausage::RackSettings settings(bool hostBypassed = false) const noexcept;
-    void process(juce::AudioBuffer<float>&, bool hostBypassed);
+    void process(juce::AudioBuffer<float>&, const juce::MidiBuffer&, bool hostBypassed);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SausageProcessor)
 };
