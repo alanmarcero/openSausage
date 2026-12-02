@@ -1,3 +1,7 @@
+# openSausage 1.11.5
+
+- **MIDI CC mapping:** Adds right-click MIDI CC parameter assignments saved with the session.
+
 # openSausage 1.11.4
 
 - **Lifecycle safety:** Cancels pending `AsyncUpdater` notifications in `~SausageProcessor()`.
