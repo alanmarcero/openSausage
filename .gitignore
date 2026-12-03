@@ -3,3 +3,4 @@ build*/
 .superpowers/
 *.zip
 .cache/
+.release-repo/

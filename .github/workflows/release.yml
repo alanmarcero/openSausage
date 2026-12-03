@@ -15,6 +15,8 @@ jobs:
       contents: write
     uses: ./.github/workflows/build.yml
   publish:
+    # Releases publish to the public -releases repo via ./release.sh.
+    if: false
     needs: build
     runs-on: ubuntu-latest
     permissions:
