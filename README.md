@@ -4,7 +4,7 @@ A four-part effect plugin for adding saturation, reverb, rising pitch, and stere
 
 ![openSausage editor](docs/screenshots/preview.png)
 
-[Download the latest release](https://github.com/alanmarcero/openSausage/releases/latest) · [Install with OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager/releases/latest)
+[Download the latest release](https://github.com/alanmarcero/openSausage-releases/releases/latest) · [Install with OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager-releases/releases/latest)
 
 ## Beta
 
@@ -36,7 +36,7 @@ The plugin supports mono and stereo audio. Width needs a stereo output, and its 
 - **macOS 11 or newer:** Universal VST3, Audio Unit (AU), and standalone app.
 - **Windows x64:** VST3 and standalone app.
 
-Use [OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager/releases/latest) or download a package from the [latest release](https://github.com/alanmarcero/openSausage/releases/latest).
+Use [OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager-releases/releases/latest) or download a package from the [latest release](https://github.com/alanmarcero/openSausage-releases/releases/latest).
 
 ## License
 
