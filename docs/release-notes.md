@@ -1,3 +1,8 @@
+# openSausage 1.11.6
+
+- **Unified parameter locking:** Makes every parameter lockable via a single Right/Alt-click `Lock Param` menu item and removes separate lock badges.
+- **Right-click Value menu:** Adds a Value submenu alongside MIDI CC in knob right-click menus.
+
 # openSausage 1.11.5
 
 - **MIDI CC mapping:** Adds right-click MIDI CC parameter assignments saved with the session.
