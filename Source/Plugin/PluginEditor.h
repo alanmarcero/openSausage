@@ -4,23 +4,23 @@
 #include "SausageLookAndFeel.h"
 #include "SuiteBar.h"
 
-// Guards mouse events when right-clicking so only the parameter lock menu opens.
+// Guards mouse events when right-clicking or Alt-clicking so only the parameter menu opens.
 template <typename Base>
 struct LockableControl final : Base {
     using Base::Base;
     void mouseDown(const juce::MouseEvent& e) override {
-        if (e.mods.isPopupMenu()) return;
+        if (e.mods.isPopupMenu() || e.mods.isAltDown()) return;
         Base::mouseDown(e);
     }
     void mouseDrag(const juce::MouseEvent& e) override {
-        if (e.mods.isPopupMenu()) return;
+        if (e.mods.isPopupMenu() || e.mods.isAltDown()) return;
         Base::mouseDrag(e);
     }
     void mouseDoubleClick(const juce::MouseEvent& e) override {
-        if (!e.mods.isPopupMenu()) Base::mouseDoubleClick(e);
+        if (!(e.mods.isPopupMenu() || e.mods.isAltDown())) Base::mouseDoubleClick(e);
     }
     void mouseUp(const juce::MouseEvent& e) override {
-        if (e.mods.isPopupMenu()) return;
+        if (e.mods.isPopupMenu() || e.mods.isAltDown()) return;
         Base::mouseUp(e);
     }
 };
@@ -31,7 +31,6 @@ public:
                 const juce::String& primaryId, const juce::String& primaryLabel, const juce::String& secondaryId,
                 const juce::String& secondaryLabel, const juce::String& bypassId, juce::Colour accent, const juce::String& hint);
     void paint(juce::Graphics&) override;
-    void paintOverChildren(juce::Graphics&) override;
     void resized() override;
     // Repaints the subtitle, LED, and beat display when what they show changed.
     void setBeatPhase(float position);
@@ -92,7 +91,6 @@ private:
     struct Content final : juce::Component {
         explicit Content(SausageEditor& owner) : editor(owner) {}
         void paint(juce::Graphics& g) override { editor.paintContent(g); }
-        void paintOverChildren(juce::Graphics& g) override { editor.paintContentOverChildren(g); }
         SausageEditor& editor;
     };
     struct ParamLockListener final : juce::MouseListener {
@@ -102,14 +100,11 @@ private:
     };
     void timerCallback() override;
     void paintContent(juce::Graphics&);
-    void paintContentOverChildren(juce::Graphics&);
-    uint32_t lockMask() const noexcept;
     bool isCompressionDimmed() const noexcept;
     bool isRackBypassed() const noexcept;
     SausageProcessor& ownerProcessor;
     Content content {*this};
     ParamLockListener lockListener {*this};
-    uint32_t lastLockMask = 0;
     std::pair<float, float> lastGrillState {-1.0f, -1.0f};
     std::pair<int, bool> lastCompressionState {-1, false};
     SausageLookAndFeel look;

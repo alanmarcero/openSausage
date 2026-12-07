@@ -61,43 +61,6 @@ void configureHorizontalSlider(juce::Slider& slider, const juce::String& id, juc
     slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff0f181d));
     slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colour(0xff2f424c));
 }
-void drawPadlock(juce::Graphics& g, juce::Rectangle<float> box) {
-    constexpr float w = 10.0f, h = 12.0f;
-    const float x = box.getX() + (box.getWidth() - w) * 0.5f;
-    const float y = box.getY() + (box.getHeight() - h) * 0.5f;
-    g.setColour(juce::Colour(0xffffbe3b));
-    juce::Path shackle;
-    shackle.addArc(x + 2.0f, y + 0.5f, 6.0f, 6.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
-    shackle.startNewSubPath(x + 2.0f, y + 3.5f);
-    shackle.lineTo(x + 2.0f, y + 5.5f);
-    shackle.startNewSubPath(x + 8.0f, y + 3.5f);
-    shackle.lineTo(x + 8.0f, y + 5.5f);
-    g.strokePath(shackle, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.fillRoundedRectangle(x + 0.5f, y + 5.0f, 9.0f, 6.5f, 1.5f);
-    g.setColour(juce::Colour(0xff152026));
-    g.fillEllipse(x + 4.0f, y + 7.2f, 2.0f, 2.2f);
-}
-void paintLockedIndicators(juce::Graphics& g, const juce::Component& container, const SausageProcessor& processor) {
-    for (const auto* child : container.getChildren()) {
-        if (!child->isVisible()) continue;
-        const auto id = child->getComponentID();
-        if (id.isEmpty() || !processor.isParamLocked(id)) continue;
-        const auto bounds = child->getBounds().toFloat();
-        const auto* slider = dynamic_cast<const juce::Slider*>(child);
-        const bool isLinear = slider != nullptr && slider->getSliderStyle() == juce::Slider::LinearHorizontal;
-        const bool isCombo = dynamic_cast<const juce::ComboBox*>(child) != nullptr;
-        const bool isButton = dynamic_cast<const juce::Button*>(child) != nullptr;
-        juce::Rectangle<float> badge(bounds.getRight() - 14.0f, bounds.getY() + 2.0f, 12.0f, 13.0f);
-        if (isCombo) badge = juce::Rectangle<float>(bounds.getRight() - 32.0f, bounds.getY() + 2.0f, 12.0f, 13.0f);
-        else if (isLinear) badge = juce::Rectangle<float>(bounds.getRight() - 14.0f, bounds.getY() + 2.0f, 12.0f, 13.0f);
-        else if (isButton) {
-            badge = juce::Rectangle<float>(bounds.getRight() - 13.0f, bounds.getY() + 1.0f, 11.0f, 12.0f);
-            g.setColour(juce::Colour(0xe6152026));
-            g.fillRoundedRectangle(badge.expanded(2.0f, 1.0f), 4.0f);
-        }
-        drawPadlock(g, badge);
-    }
-}
 }
 LevelMeter::LevelMeter(juce::String name) : label(std::move(name)) {}
 void LevelMeter::push(float peak, double nowMs) {
@@ -298,9 +261,6 @@ void ModulePanel::paint(juce::Graphics& g) {
         g.drawLine(136.0f, iconMidY, 244.0f, iconMidY, 0.9f);
     }
 }
-void ModulePanel::paintOverChildren(juce::Graphics& g) {
-    paintLockedIndicators(g, *this, processor);
-}
 bool ModulePanel::isActive() const noexcept {
     if (processor.midiCc.valueFor(moduleBypass) > 0.5f || processor.midiCc.valueFor(masterBypass) > 0.5f) return false;
     if (kind == 0) return (processor.midiCc.valueFor(amount) > 0.0f || processor.midiCc.valueFor(detail) > 0.0f) && processor.midiCc.valueFor(satMix) > 0.0f;
@@ -405,7 +365,6 @@ SausageEditor::SausageEditor(SausageProcessor& owner)
     const int width = juce::jlimit(designWidth * 3 / 4, designWidth * 3 / 2, savedWidth > 0 ? savedWidth : designWidth);
     setSize(width, width * designHeight / designWidth);
     content.addMouseListener(&lockListener, true);
-    lastLockMask = lockMask();
     startTimerHz(25);
 }
 SausageEditor::~SausageEditor() {
@@ -491,27 +450,9 @@ void SausageEditor::timerCallback() {
         lastCompressionState = compressionState;
         content.repaint(738, 623, 126, 51);
     }
-    if (const auto mask = lockMask(); mask != lastLockMask) {
-        lastLockMask = mask;
-        content.repaint();
-    }
-}
-void SausageEditor::paintContentOverChildren(juce::Graphics& g) {
-    paintLockedIndicators(g, content, ownerProcessor);
-}
-uint32_t SausageEditor::lockMask() const noexcept {
-    uint32_t mask = 0;
-    uint32_t bit = 1;
-    for (auto* parameter : ownerProcessor.getParameters()) {
-        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(parameter)) {
-            if (ownerProcessor.isParamLocked(ranged->paramID)) mask |= bit;
-            bit <<= 1;
-        }
-    }
-    return mask;
 }
 void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) {
-    if (!event.mods.isPopupMenu()) return;
+    if (!(event.mods.isPopupMenu() || event.mods.isAltDown())) return;
     juce::Component* target = event.eventComponent;
     juce::RangedAudioParameter* param = nullptr;
     while (target != nullptr && target != &editor.content) {
@@ -526,13 +467,8 @@ void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) 
     if (param == nullptr || target == nullptr) return;
     const auto paramId = target->getComponentID();
     const bool locked = editor.ownerProcessor.isParamLocked(paramId);
-    const auto name = param->getName(64).isNotEmpty() ? param->getName(64) : target->getTitle();
     juce::PopupMenu menu;
-    menu.addItem(1, (locked ? "Unlock " : "Lock ") + name);
-    if (editor.ownerProcessor.hasAnyLockedParam()) {
-        menu.addSeparator();
-        menu.addItem(2, "Unlock all parameters");
-    }
+    menu.addItem(1, "Lock Param", true, locked);
     juce::PopupMenu cc;
     editor.ownerProcessor.midiCc.addMenuItems(cc, paramId);
     menu.addSubMenu("MIDI CC", cc);
@@ -546,11 +482,8 @@ void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) 
                        [safeEditor, paramId, locked, values = std::move(valueItems)](int result) {
         if (safeEditor == nullptr || result == 0) return;
         if (result == 1) safeEditor->ownerProcessor.setParamLocked(paramId, !locked);
-        if (result == 2) safeEditor->ownerProcessor.unlockAllParams();
-        if (result != 1 && result != 2 && !safeEditor->ownerProcessor.midiCc.applyMenuItem(paramId, result))
+        if (result != 1 && !safeEditor->ownerProcessor.midiCc.applyMenuItem(paramId, result))
             safeEditor->ownerProcessor.midiCc.applyValueMenuItem(paramId, result, values);
-        safeEditor->lastLockMask = safeEditor->lockMask();
-        safeEditor->content.repaint();
     });
 }
 void SausageEditor::paint(juce::Graphics& g) { g.fillAll(juce::Colour(0xff0d1317)); }
