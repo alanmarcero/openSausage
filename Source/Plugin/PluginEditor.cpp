@@ -536,14 +536,19 @@ void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) 
     juce::PopupMenu cc;
     editor.ownerProcessor.midiCc.addMenuItems(cc, paramId);
     menu.addSubMenu("MIDI CC", cc);
+    juce::PopupMenu valueMenu;
+    std::vector<float> valueItems;
+    editor.ownerProcessor.midiCc.addValueMenuItems(valueMenu, paramId, valueItems);
+    menu.addSubMenu("Value", valueMenu);
 
     juce::Component::SafePointer<SausageEditor> safeEditor(&editor);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target),
-                       [safeEditor, paramId, locked](int result) {
+                       [safeEditor, paramId, locked, values = std::move(valueItems)](int result) {
         if (safeEditor == nullptr || result == 0) return;
         if (result == 1) safeEditor->ownerProcessor.setParamLocked(paramId, !locked);
-        else if (result == 2) safeEditor->ownerProcessor.unlockAllParams();
-        else safeEditor->ownerProcessor.midiCc.applyMenuItem(paramId, result);
+        if (result == 2) safeEditor->ownerProcessor.unlockAllParams();
+        if (result != 1 && result != 2 && !safeEditor->ownerProcessor.midiCc.applyMenuItem(paramId, result))
+            safeEditor->ownerProcessor.midiCc.applyValueMenuItem(paramId, result, values);
         safeEditor->lastLockMask = safeEditor->lockMask();
         safeEditor->content.repaint();
     });
