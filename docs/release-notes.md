@@ -1,3 +1,7 @@
+# openSausage 1.11.7
+
+- Gives the Standalone app its own icon on Windows and macOS.
+
 # openSausage 1.11.6
 
 - **Unified parameter locking:** Makes every parameter lockable via a single Right/Alt-click `Lock Param` menu item and removes separate lock badges.
