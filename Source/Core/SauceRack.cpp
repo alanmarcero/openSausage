@@ -86,7 +86,8 @@ void RackEngine::prepare(double sampleRate) {
     svf(150.0, riseFbHpA1, riseFbHpA2, riseFbHpA3);
     svf(9000.0, riseFbLpA1, riseFbLpA2, riseFbLpA3);
     constexpr double times[] {0.0297, 0.0371, 0.0411, 0.0437, 0.0307, 0.0383, 0.0427, 0.0451};
-    for (std::size_t i = 0; i < combs.size(); ++i) combs[i].resize(static_cast<std::size_t>(rate * times[i]) + 1);
+    // The extra 1.2 ms lets the FDN LFO lengthen each delay as well as shorten it.
+    for (std::size_t i = 0; i < combs.size(); ++i) combs[i].resize(static_cast<std::size_t>(rate * (times[i] + 0.0012)) + 2);
     // Freeverb allpass tunings in samples at 44.1 kHz. The right channel is 23 samples longer, for stereo spread.
     constexpr double diffuserSamples[] {556.0, 441.0, 341.0, 225.0};
     for (std::size_t ch = 0; ch < diffusers.size(); ++ch)
@@ -161,12 +162,13 @@ void RackEngine::process(float* left, float* right, int samples) noexcept {
             const auto lfDamp = mode == Algorithm::Velvet ? 0.28f : mode == Algorithm::Prism ? 0.12f : 0.2f;
             const auto lfPole = static_cast<float>(std::exp(-2.0 * std::numbers::pi * 220.0 / rate));
             for (std::size_t tap = 0; tap < combs.size(); ++tap) {
-                const auto len = static_cast<float>(combs[tap].data.size() - 1);
+                const auto depth = static_cast<float>(rate * 0.0012);
+                const auto len = static_cast<float>(combs[tap].data.size() - 1) - depth;
                 fdnPhase[tap] += static_cast<float>((0.4 + 0.11 * static_cast<double>(tap)) / rate);
                 fdnPhase[tap] -= std::floor(fdnPhase[tap]);
-                const auto modulation = std::sin(2.0f * std::numbers::pi_v<float> * fdnPhase[tap]) * static_cast<float>(rate * 0.0012);
+                const auto modulation = std::sin(2.0f * std::numbers::pi_v<float> * fdnPhase[tap]) * depth;
                 const auto baseDelay = mode == Algorithm::Punch ? len * 0.4f : len;
-                echoes[tap] = combs[tap].read(std::clamp(baseDelay + modulation, 2.0f, len));
+                echoes[tap] = combs[tap].read(std::clamp(baseDelay + modulation, 2.0f, len + depth));
                 fdnLp[tap] = echoes[tap] * (1.0f - damping) + fdnLp[tap] * damping;
                 fdnLow[tap] = fdnLp[tap] + lfPole * (fdnLow[tap] - fdnLp[tap]);
                 feedbackSignal[tap] = fdnLp[tap] - lfDamp * fdnLow[tap];

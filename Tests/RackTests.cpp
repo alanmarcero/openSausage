@@ -76,6 +76,31 @@ TEST_CASE("Space diffuses an impulse into a dense tail") {
     REQUIRE(audible > static_cast<long>(window.size()) / 4);
 }
 
+TEST_CASE("Space FDN modulation lengthens and shortens the comb delays") {
+    sausage::Rack rack;
+    sausage::RackSettings settings;
+    settings.algorithm = GENERATE(sausage::Algorithm::Classic, sausage::Algorithm::Velvet, sausage::Algorithm::Prism);
+    settings.space = 1.0f;
+    settings.size = 0.0f;
+    rack.setSettings(settings);
+    rack.prepare(48000.0);
+    // Each impulse dies out before the next. Its first left echo comes from the shortest comb at that comb's current delay.
+    constexpr std::size_t spacing = 21600, impulses = 20;
+    std::vector<float> left(spacing * impulses), right(left.size());
+    for (std::size_t k = 0; k < impulses; ++k) left[k * spacing] = right[k * spacing] = 1.0f;
+    rack.process(left.data(), right.data(), static_cast<int>(left.size()));
+    std::size_t earliest = spacing, latest = 0;
+    for (std::size_t k = 0; k < impulses; ++k) {
+        auto arrival = k * spacing + 1000;
+        while (std::abs(left.at(arrival)) < 0.001f) ++arrival;
+        earliest = std::min(earliest, arrival - k * spacing);
+        latest = std::max(latest, arrival - k * spacing);
+    }
+    INFO("first echo from " << earliest << " to " << latest << " samples");
+    // The LFO swings 1.2 ms, 57.6 samples at 48 kHz, each way.
+    REQUIRE(latest - earliest > 90);
+}
+
 TEST_CASE("Space bypass removes an existing reverb tail completely") {
     sausage::Rack rack;
     sausage::RackSettings settings;
@@ -198,6 +223,15 @@ TEST_CASE("Global algorithms change every module at the same knob settings") {
         sausage::Rack rack;
         rack.setSettings(settings); rack.prepare(48000.0);
         auto left = signal(12000), right = left;
+        // Classic, Velvet and Prism Space differ only in damping, which a 440 Hz tone barely reaches, so Space gets noise.
+        if (module == 1) {
+            unsigned seed = 1;
+            for (auto& sample : left) {
+                seed = seed * 1664525u + 1013904223u;
+                sample = 0.2f * (static_cast<float>(seed >> 8) / 8388608.0f - 1.0f);
+            }
+            right = left;
+        }
         rack.process(left.data(), right.data(), static_cast<int>(left.size()));
         renders[static_cast<std::size_t>(mode)] = left;
     }
