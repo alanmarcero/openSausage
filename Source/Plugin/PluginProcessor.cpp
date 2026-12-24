@@ -210,6 +210,10 @@ void SausageProcessor::setStateInformation(const void* data, int bytes) {
             if (auto mappings = state.getChildWithName("MidiCcMappings"); mappings.isValid())
                 state.removeChild(mappings, nullptr);
             parameters.replaceState(state);
+            // replaceState skips a bool whose snapped value already matches, so a raw host value such as 0.6 stays.
+            for (auto* parameter : getParameters())
+                if (dynamic_cast<juce::AudioParameterBool*>(parameter) != nullptr && parameter->getValue() != std::round(parameter->getValue()))
+                    parameter->setValue(std::round(parameter->getValue()));
             currentProgram = program >= 0 && program < getNumPrograms() ? program : 0;
             editorWidth = static_cast<int>(state.getProperty("editorWidth", 0));
             // A session without a label shows its recipe, marked edited.

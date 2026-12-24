@@ -151,11 +151,14 @@ int runOpenSausageSuiteTests() {
     require(std::abs(raw(processor, "rise") - 85.0f) < 0.05f, "Program did not apply Lift Off");
     require(std::abs(raw(processor, "riseLength") - 3.0f) < 0.05f, "Program changed Rise Length");
     setDenormalised(processor, "fatness", 12.0f);
+    setDenormalised(processor, "softClip", 1.0f);
     juce::MemoryBlock session;
     processor.getStateInformation(session);
     SausageProcessor restored;
     restored.parameters.getParameter("fatness")->setValueNotifyingHost(1.0f);
+    restored.parameters.getParameter("softClip")->setValueNotifyingHost(0.6f);
     restored.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    require(restored.parameters.getParameter("softClip")->getValue() == 1.0f, "Session left Soft Clip at a raw host value");
     require(restored.getCurrentProgram() == 4, "Session lost the host program");
     require(std::abs(raw(restored, "fatness") - 12.0f) < 0.05f, "Session reapplied the factory recipe");
     require(std::abs(raw(restored, "rise") - 85.0f) < 0.05f, "Session lost Rise");
