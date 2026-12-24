@@ -53,6 +53,14 @@ if(OS_BUILD_PLUGIN)
     target_link_libraries(openSausage PRIVATE sausage_core SausageAssets
         juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    if(APPLE)
+        # The JUCE build steps leave the bundle signatures invalid. Sign each bundle again last.
+        foreach(format IN LISTS OS_FORMATS)
+            add_custom_command(TARGET openSausage_${format} POST_BUILD
+                COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:openSausage_${format}>"
+                VERBATIM)
+        endforeach()
+    endif()
     add_executable(sausage_editor_capture Tools/EditorCapture.cpp Tests/SuiteTests.cpp)
     set_target_properties(sausage_editor_capture PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sausage_editor_capture_artefacts/$<CONFIG>")
