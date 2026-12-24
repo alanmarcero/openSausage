@@ -24,10 +24,10 @@ The `Algorithm` selector switches DSP across all four stages simultaneously whil
 
 | Algorithm | Sausage (4x oversampled) | Space | Rise | Width |
 | --- | --- | --- | --- | --- |
-| `Classic` | `tanh` saturation + stereo compressor | 8 damped combs + 4 Schroeder allpasses per channel | 50 ms dual-head Hann crossfade | Paired stereo delays |
-| `Velvet` | First-order ADAA `atan` soft saturation | 8-line Householder FDN with stronger HF damping | 4 Hann grains (65-76.7 ms) | Dual 4-stage allpass decorrelators |
-| `Punch` | First-order ADAA hard clipping | Tighter comb delays (40% length) + Schroeder allpasses | 20 ms dual triangular windows | 250 Hz high-passed side widener |
-| `Prism` | First-order ADAA sine wavefolder | 8-line Hadamard FDN with bright HF retention | 4 grains (50-59 ms) + cross-channel feedback | 0.23 Hz LFO-modulated stereo delays |
+| `Classic` | `tanh` saturation + stereo compressor | 8-line Hadamard FDN + 4 Schroeder allpasses per channel | WSOLA splice with up to 6 ms crossfades | Paired stereo delays |
+| `Velvet` | First-order ADAA `atan` soft saturation | Same FDN with stronger HF damping | WSOLA splice with up to 12 ms crossfades | Dual 4-stage allpass decorrelators |
+| `Punch` | Second-order ADAA hard clipping | Same FDN at 40% delay length with lower feedback | WSOLA splice with up to 3 ms crossfades | 250 Hz high-passed side widener |
+| `Prism` | Second-order ADAA sine wavefolder | Same FDN with bright HF retention | WSOLA splice with up to 8 ms crossfades + filtered cross-channel feedback | 0.23 Hz LFO-modulated stereo delays |
 
 ## Screenshots
 
