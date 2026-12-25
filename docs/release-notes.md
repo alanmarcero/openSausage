@@ -1,3 +1,7 @@
+# openSausage 1.11.9
+
+- Soft Clip runs through a 4x linear-phase halfband FIR stage with a linear knee up to 70% of the ceiling and a stereo-linked peak guard, keeping highs flat within 0.05 dB at 16 kHz and holding peaks below 0 dBFS. It ran first-order ADAA at 1x without a knee, which rolled off 16 kHz by 6 dB at 48 kHz and added a half-sample comb against Rack Mix. Reported host latency moves from 87 to 174 samples.
+
 # openSausage 1.11.8
 
 - The Space modulation lengthens the reverb delays as well as shortening them (it only shortened them). Programs that use Space sound slightly different from 1.11.7: on the factory programs, the level moves by up to 1.2 dB and the tail 0.5 s after the input stops by up to 4.1 dB, up or down.
