@@ -319,7 +319,7 @@ void RackEngine::process(float* left, float* right, int samples) noexcept {
                 widen[0].write(mid); widen[1].write(mid);
                 decorrelated = first - second;
             }
-            // 180 Hz LR2 (TPT SVF) on the decorrelated injection only keeps sub-bass mono-compatible.
+            // 180 Hz second-order Butterworth SVF on the decorrelated injection keeps sub-bass mono.
             const auto v3 = decorrelated - widthHpIc2;
             const auto v1 = widthHpA1 * widthHpIc1 + widthHpA2 * v3;
             const auto v2 = widthHpIc2 + widthHpA2 * widthHpIc1 + widthHpA3 * v3;
