@@ -41,6 +41,8 @@ inline float syncedRise(float rise, int bars, double ppq, double quartersPerBar)
 
 class RackEngine {
 public:
+    static constexpr int latency = 2 * Core::latency;
+
     void setSettings(RackSettings settings) noexcept;
     void prepare(double sampleRate);
     void reset() noexcept;
@@ -64,23 +66,27 @@ private:
     std::array<Delay, 2> pitch, widen;
     std::array<Delay, 2> spacePreDelay;
     std::array<std::array<Delay, 4>, 2> widthDiffusers;
-    std::array<std::array<float, Core::latency>, 2> dry {};
+    std::array<std::array<float, latency>, 2> dry {};
+    std::array<std::array<float, Core::latency>, 2> clipDry {};
+    std::array<Oversampler4x, 2> clipOs {};
+    Oversampler4x::Taps clipTaps {};
     double rate = 48000.0;
-    float smoothing = 0.0f, active = 1.0f;
+    float smoothing = 0.0f, active = 1.0f, clipMix = 0.0f, clipGain = 1.0f, clipRelease = 0.0f;
     std::array<float, 2> riseReadAge {}, riseFadeAge {};
     std::array<int, 2> riseFadeRemaining {}, riseFadeTotal {}, risePeriod {};
     std::array<float, 2> riseFbHpIc1 {}, riseFbHpIc2 {}, riseFbLpIc1 {}, riseFbLpIc2 {};
     float riseFbHpA1 = 0.0f, riseFbHpA2 = 0.0f, riseFbHpA3 = 0.0f;
     float riseFbLpA1 = 0.0f, riseFbLpA2 = 0.0f, riseFbLpA3 = 0.0f;
-    std::array<double, 2> clipPrevX {}, clipPrevIntegral {};
     float widthHpA1 = 0.0f, widthHpA2 = 0.0f, widthHpA3 = 0.0f, widthHpIc1 = 0.0f, widthHpIc2 = 0.0f;
     float widthLow = 0.0f, widthPole = 0.0f, widthPhase = 0.0f;
-    int dryPosition = 0;
+    int dryPosition = 0, clipDryPosition = 0;
     bool spaceCleared = true, riseCleared = true, widthCleared = true;
 };
 
 class Rack {
 public:
+    static constexpr int latency = RackEngine::latency;
+
     void setSettings(RackSettings settings) noexcept;
     void prepare(double sampleRate);
     void reset() noexcept;

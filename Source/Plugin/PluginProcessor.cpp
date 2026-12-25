@@ -68,7 +68,7 @@ SausageProcessor::SausageProcessor(juce::File presetFolder)
       presets(std::move(presetFolder), recipeNames()) {
     static_assert(std::size(ids) == parameterCount);
     for (std::size_t i = 0; i < values.size(); ++i) values[i] = parameters.getRawParameterValue(ids[i]);
-    setLatencySamples(sausage::Core::latency);
+    setLatencySamples(sausage::Rack::latency);
     compare.install(0, {}, {factoryRecipes().front().name, false});
     history.onCommit = [this] {
         if (!compare.label().edited) compare.relabel({compare.label().name, true});

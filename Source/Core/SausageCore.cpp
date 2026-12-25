@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 #include <ranges>
+#include <span>
 
 namespace sausage {
 namespace {
@@ -24,6 +25,30 @@ double besselI0(double x) noexcept {
     });
     return sum;
 }
+
+void fillHalfbandTaps(std::span<float> taps) noexcept {
+    constexpr double kBeta = 10.0;
+    const double invI0 = 1.0 / besselI0(kBeta);
+    const double center = static_cast<double>(2 * taps.size() - 1);
+    double sum = 0.0;
+    std::ranges::for_each(std::views::iota(std::size_t{0}, taps.size()), [&](std::size_t k) {
+        const double d = static_cast<double>(2 * k) - center;
+        const double sinc = std::sin(0.5 * std::numbers::pi * d) / (std::numbers::pi * d);
+        const double norm = d / center;
+        const double win = besselI0(kBeta * std::sqrt(std::max(0.0, 1.0 - norm * norm))) * invI0;
+        taps[k] = static_cast<float>(sinc * win);
+        sum += taps[k];
+    });
+    const float scale = static_cast<float>(0.25 / sum);
+    std::ranges::for_each(taps, [scale](float& tap) { tap *= scale; });
+}
+}
+
+Oversampler4x::Taps Oversampler4x::Taps::build() noexcept {
+    Taps taps;
+    fillHalfbandTaps(taps.stage1);
+    fillHalfbandTaps(taps.stage2);
+    return taps;
 }
 
 void Core::setSettings(Settings settings) noexcept {
@@ -62,35 +87,7 @@ void Core::prepare(double sampleRate) noexcept {
     keepLowCoeffs = makeButterworth(250.0, osRate);
     keepHighCoeffs = makeButterworth(2500.0, osRate);
     scHpCoeffs = makeButterworth(90.0, rate);
-
-    // Build normalized Kaiser-windowed halfband outer tap pairs so DC gain is 1 and Nyquist gain is 0.
-    constexpr double kBeta = 10.0;
-    const double invI0 = 1.0 / besselI0(kBeta);
-    double sum1 = 0.0;
-    std::ranges::for_each(std::views::iota(0, kStage1Pairs), [&](int k) {
-        constexpr double center = static_cast<double>(2 * kStage1Pairs - 1);
-        const double d = static_cast<double>(2 * k) - center;
-        const double sinc = std::sin(0.5 * std::numbers::pi * d) / (std::numbers::pi * d);
-        const double norm = d / center;
-        const double win = besselI0(kBeta * std::sqrt(std::max(0.0, 1.0 - norm * norm))) * invI0;
-        stage1Taps[static_cast<std::size_t>(k)] = static_cast<float>(sinc * win);
-        sum1 += stage1Taps[static_cast<std::size_t>(k)];
-    });
-    const float scale1 = static_cast<float>(0.25 / sum1);
-    std::ranges::for_each(stage1Taps, [scale1](float& tap) { tap *= scale1; });
-
-    double sum2 = 0.0;
-    std::ranges::for_each(std::views::iota(0, kStage2Pairs), [&](int k) {
-        constexpr double center = static_cast<double>(2 * kStage2Pairs - 1);
-        const double d = static_cast<double>(2 * k) - center;
-        const double sinc = std::sin(0.5 * std::numbers::pi * d) / (std::numbers::pi * d);
-        const double norm = d / center;
-        const double win = besselI0(kBeta * std::sqrt(std::max(0.0, 1.0 - norm * norm))) * invI0;
-        stage2Taps[static_cast<std::size_t>(k)] = static_cast<float>(sinc * win);
-        sum2 += stage2Taps[static_cast<std::size_t>(k)];
-    });
-    const float scale2 = static_cast<float>(0.25 / sum2);
-    std::ranges::for_each(stage2Taps, [scale2](float& tap) { tap *= scale2; });
+    osTaps = Oversampler4x::Taps::build();
 
     reset();
 }
@@ -183,10 +180,7 @@ void Core::process(float* left, float* right, int samples) noexcept {
             const float x = input[static_cast<std::size_t>(ch)];
             state.dry[static_cast<std::size_t>(dryPosition)] = x;
 
-            const auto midUp = state.stage1.upsample(x, stage1Taps);
-            const auto up01 = state.stage2.upsample(midUp[0], stage2Taps);
-            const auto up23 = state.stage2.upsample(midUp[1], stage2Taps);
-            std::array<float, 4> os {up01[0], up01[1], up23[0], up23[1]};
+            auto os = state.oversampler.upsample(x, osTaps);
 
             std::ranges::for_each(os, [&](float& up) {
                 state.low = up + tonePole * (state.low - up);
@@ -225,10 +219,7 @@ void Core::process(float* left, float* right, int samples) noexcept {
                 up = dc;
             });
 
-            const float down0 = state.stage2.downsample(os[0], os[1], stage2Taps);
-            const float down1 = state.stage2.downsample(os[2], os[3], stage2Taps);
-            const float wet = state.stage1.downsample(state.stage2Align, down0, stage1Taps);
-            state.stage2Align = down1;
+            const float wet = state.oversampler.downsample(os, osTaps);
 
             const float processed = (dry + blend * (wet - dry)) * gain;
             (ch == 0 ? left : right)[i] = active == 0.0f ? dry : dry + active * (processed - dry);

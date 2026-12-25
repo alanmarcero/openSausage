@@ -36,10 +36,8 @@ TEST_CASE("Each module has a full independent bypass") {
         auto left = signal(), right = left;
         const auto input = left;
         rack.process(left.data(), right.data(), static_cast<int>(left.size()));
-        for (std::size_t i = sausage::Core::latency; i < left.size(); ++i) {
-            REQUIRE(left[i] == input[i - sausage::Core::latency]);
-            REQUIRE(right[i] == left[i]);
-        }
+        REQUIRE(std::equal(left.begin() + sausage::Rack::latency, left.end(), input.begin()));
+        REQUIRE(std::equal(right.begin() + sausage::Rack::latency, right.end(), left.begin() + sausage::Rack::latency));
     }
 }
 
@@ -132,7 +130,7 @@ TEST_CASE("Width creates side information from mono without changing its mono su
     double sideEnergy = 0.0;
     for (std::size_t i = 10000; i < left.size(); ++i) {
         sideEnergy += std::pow(left[i] - right[i], 2);
-        REQUIRE(std::abs((left[i] + right[i]) * 0.5f - input[i - sausage::Core::latency]) < 1.0e-6f);
+        REQUIRE(std::abs((left[i] + right[i]) * 0.5f - input[i - sausage::Rack::latency]) < 1.0e-6f);
     }
     REQUIRE(sideEnergy > 1.0);
 }
@@ -166,7 +164,7 @@ TEST_CASE("Master bypass passes delayed dry audio with every effect cranked") {
     auto left = signal(), right = left;
     const auto input = left;
     rack.process(left.data(), right.data(), 48000);
-    for (std::size_t i = sausage::Core::latency; i < left.size(); ++i) REQUIRE(left[i] == input[i - sausage::Core::latency]);
+    REQUIRE(std::equal(left.begin() + sausage::Rack::latency, left.end(), input.begin()));
 }
 
 TEST_CASE("All four effects can run together without nonfinite output") {
@@ -268,8 +266,7 @@ TEST_CASE("Algorithm automation is block independent and preserves neutral or by
         }
         renders[static_cast<std::size_t>(run)] = left;
         if (bypassed || !wet)
-            for (std::size_t i = sausage::Core::latency; i < left.size(); ++i)
-                REQUIRE(left[i] == input[i - sausage::Core::latency]);
+            REQUIRE(std::equal(left.begin() + sausage::Rack::latency, left.end(), input.begin()));
     }
     REQUIRE(renders[0] == renders[1]);
 }
@@ -509,7 +506,7 @@ TEST_CASE("Width protects sub-bass mono compatibility in all modes and disperses
     REQUIRE(sideRatioAt(400.0f) > 0.22);
 }
 
-TEST_CASE("Rack soft clipper uses antiderivative anti-aliasing at host sample rate") {
+TEST_CASE("Rack soft clipper uses 4x oversampling and preserves high frequencies below the knee") {
     constexpr int size = 4096, fundamental = 997, alias = size - 3 * fundamental;
     sausage::Rack rack;
     sausage::RackSettings settings;
@@ -522,7 +519,7 @@ TEST_CASE("Rack soft clipper uses antiderivative anti-aliasing at host sample ra
     rack.setSettings(settings);
     rack.prepare(48000.0);
 
-    constexpr int total = size * 2 + sausage::Core::latency;
+    constexpr int total = size * 2 + sausage::Rack::latency;
     std::vector<float> left(total), right(total);
     const float driveGain = std::pow(10.0f, 12.0f / 20.0f);
     std::ranges::for_each(std::views::iota(0, total), [&](int i) {
@@ -534,16 +531,49 @@ TEST_CASE("Rack soft clipper uses antiderivative anti-aliasing at host sample ra
     rack.process(left.data(), right.data(), total);
 
     std::complex<double> rackAlias {}, naiveAlias {};
+    float maxDrivenPeak = 0.0f;
     std::ranges::for_each(std::views::iota(size, size * 2), [&](int k) {
         const double basisAngle = -2.0 * std::numbers::pi * static_cast<double>(alias * k) / static_cast<double>(size);
         const auto basis = std::polar(1.0, basisAngle);
-        const float outSample = left[static_cast<std::size_t>(k + sausage::Core::latency)];
+        const float outSample = left[static_cast<std::size_t>(k + sausage::Rack::latency)];
+        maxDrivenPeak = std::max(maxDrivenPeak, std::abs(outSample));
         const double rawClipped = std::tanh(static_cast<double>(dryInput[static_cast<std::size_t>(k)] * driveGain));
         rackAlias += basis * static_cast<double>(outSample);
         naiveAlias += basis * rawClipped;
     });
     REQUIRE(std::abs(naiveAlias) > 1.0);
     REQUIRE(std::abs(rackAlias) < 0.35 * std::abs(naiveAlias));
+    REQUIRE(maxDrivenPeak <= 1.0f);
+
+    // Below the soft-clip knee (-6 dBFS), a 16 kHz tone passes flat (< 0.05 dB loss) and phase-aligned with Rack Mix.
+    sausage::Rack hfRack;
+    sausage::RackSettings hfSettings;
+    hfSettings.sausageOn = false;
+    hfSettings.spaceOn = false;
+    hfSettings.riseOn = false;
+    hfSettings.widthOn = false;
+    hfSettings.softClip = true;
+    hfSettings.masterMix = 0.5f;
+    hfRack.setSettings(hfSettings);
+    hfRack.prepare(48000.0);
+    constexpr int hfSamples = 4096 + sausage::Rack::latency;
+    std::vector<float> hfLeft(hfSamples), hfRight(hfSamples);
+    std::ranges::for_each(std::views::iota(0, hfSamples), [&](int i) {
+        const float s = 0.5f * std::sin(2.0f * std::numbers::pi_v<float> * 16000.0f * static_cast<float>(i) / 48000.0f);
+        hfLeft[static_cast<std::size_t>(i)] = s;
+        hfRight[static_cast<std::size_t>(i)] = s;
+    });
+    const auto hfInput = hfLeft;
+    hfRack.process(hfLeft.data(), hfRight.data(), hfSamples);
+    double inSq = 0.0, outSq = 0.0;
+    std::ranges::for_each(std::views::iota(1024, 4096), [&](int k) {
+        const double inVal = hfInput[static_cast<std::size_t>(k)];
+        const double outVal = hfLeft[static_cast<std::size_t>(k + sausage::Rack::latency)];
+        inSq += inVal * inVal;
+        outSq += outVal * outVal;
+    });
+    const double gainDb = 10.0 * std::log10(outSq / inSq);
+    REQUIRE(std::abs(gainDb) < 0.05);
 }
 
 TEST_CASE("Algorithm transition pre-warms next engine and crossfades equal-power without wet dropout") {

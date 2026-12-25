@@ -85,6 +85,8 @@ void RackEngine::prepare(double sampleRate) {
     svf(180.0, widthHpA1, widthHpA2, widthHpA3);
     svf(150.0, riseFbHpA1, riseFbHpA2, riseFbHpA3);
     svf(9000.0, riseFbLpA1, riseFbLpA2, riseFbLpA3);
+    clipTaps = Oversampler4x::Taps::build();
+    clipRelease = static_cast<float>(std::exp(-1.0 / (0.05 * rate)));
     constexpr double times[] {0.0297, 0.0371, 0.0411, 0.0437, 0.0307, 0.0383, 0.0427, 0.0451};
     // The extra 1.2 ms lets the FDN LFO lengthen each delay as well as shorten it.
     for (std::size_t i = 0; i < combs.size(); ++i) combs[i].resize(static_cast<std::size_t>(rate * (times[i] + 0.0012)) + 2);
@@ -110,20 +112,21 @@ void RackEngine::reset() noexcept {
     for (auto& delay : widen) delay.clear();
     for (auto& delay : spacePreDelay) delay.clear();
     for (auto& channel : widthDiffusers) for (auto& delay : channel) delay.clear();
-    fdnLp = {}; fdnLow = {}; dry = {};
+    fdnLp = {}; fdnLow = {}; dry = {}; clipDry = {}; clipOs = {};
     for (std::size_t i = 0; i < fdnPhase.size(); ++i) fdnPhase[i] = static_cast<float>(i) * 0.137f;
-    dryPosition = 0;
+    dryPosition = 0; clipDryPosition = 0;
     riseReadAge = {static_cast<float>(rate * 0.04), static_cast<float>(rate * 0.04)};
     riseFadeAge = riseReadAge;
     riseFadeRemaining = {}; riseFadeTotal = {}; risePeriod = {};
     riseFbHpIc1 = {}; riseFbHpIc2 = {}; riseFbLpIc1 = {}; riseFbLpIc2 = {};
-    clipPrevX = {}; clipPrevIntegral = {};
     widthHpIc1 = widthHpIc2 = 0.0f; widthLow = widthPhase = 0.0f;
     smooth = target;
     if (!target.spaceOn) smooth.space = 0.0f;
     if (!target.riseOn) smooth.riseMix = 0.0f;
     if (!target.widthOn) smooth.width = 0.0f;
     active = target.bypass ? 0.0f : 1.0f;
+    clipMix = target.softClip ? 1.0f : 0.0f;
+    clipGain = 1.0f;
     spaceCleared = riseCleared = widthCleared = true;
 }
 void RackEngine::process(float* left, float* right, int samples) noexcept {
@@ -133,7 +136,7 @@ void RackEngine::process(float* left, float* right, int samples) noexcept {
         const float original[] {l, r};
         const float delayed[] {dry[0][static_cast<std::size_t>(dryPosition)], dry[1][static_cast<std::size_t>(dryPosition)]};
         for (std::size_t ch = 0; ch < 2; ++ch) dry[ch][static_cast<std::size_t>(dryPosition)] = original[ch];
-        dryPosition = (dryPosition + 1) % Core::latency;
+        dryPosition = (dryPosition + 1) % latency;
         core.process(&l, right ? &r : nullptr, 1);
         if (!right) r = l;
         smooth.space = follow(smooth.space, target.spaceOn ? target.space : 0.0f, smoothing);
@@ -341,15 +344,41 @@ void RackEngine::process(float* left, float* right, int samples) noexcept {
             widthCleared = true;
         }
         const auto gain = std::pow(10.0f, smooth.outputDb / 20.0f);
-        float wetOutL = l * gain;
-        float wetOutR = r * gain;
-        // ADAA-1 tanh runs every sample so its state stays warm when Soft Clip toggles on.
-        const auto clippedL = static_cast<float>(Waveshaper::tanhAdaa1(wetOutL, clipPrevX[0], clipPrevIntegral[0]));
-        const auto clippedR = static_cast<float>(Waveshaper::tanhAdaa1(wetOutR, clipPrevX[1], clipPrevIntegral[1]));
-        if (target.softClip) {
-            wetOutL = clippedL;
-            wetOutR = clippedR;
-        }
+        const float rawWetL = l * gain;
+        const float rawWetR = r * gain;
+        const float unclippedL = clipDry[0][static_cast<std::size_t>(clipDryPosition)];
+        const float unclippedR = clipDry[1][static_cast<std::size_t>(clipDryPosition)];
+        clipDry[0][static_cast<std::size_t>(clipDryPosition)] = rawWetL;
+        clipDry[1][static_cast<std::size_t>(clipDryPosition)] = rawWetR;
+        clipDryPosition = (clipDryPosition + 1) % Core::latency;
+
+        constexpr float kCeiling = 0.985f;
+        constexpr float kKnee = 0.70f * kCeiling;
+        constexpr float kSpan = kCeiling - kKnee;
+        const auto clipChannel = [&](Oversampler4x& osStage, float sample) noexcept {
+            auto os = osStage.upsample(sample, clipTaps);
+            std::ranges::for_each(os, [](float& s) {
+                const float mag = std::abs(s);
+                if (mag > kKnee) {
+                    const float sign = s >= 0.0f ? 1.0f : -1.0f;
+                    s = sign * (kKnee + kSpan * std::tanh((mag - kKnee) / kSpan));
+                }
+            });
+            return osStage.downsample(os, clipTaps);
+        };
+        // Keep the 4x FIR soft clipper warm so toggling Soft Clip crossfades cleanly.
+        float clippedL = clipChannel(clipOs[0], rawWetL);
+        float clippedR = right ? clipChannel(clipOs[1], rawWetR) : clippedL;
+        // Catch any band-limiting decimator overshoot above 0 dBFS with a linked envelope.
+        const float clippedPeak = std::max(std::abs(clippedL), std::abs(clippedR));
+        clipGain = 1.0f + clipRelease * (clipGain - 1.0f);
+        if (clippedPeak * clipGain > 0.9999f)
+            clipGain = 0.9999f / clippedPeak;
+        clippedL *= clipGain;
+        clippedR *= clipGain;
+        clipMix = follow(clipMix, target.softClip ? 1.0f : 0.0f, smoothing);
+        const float wetOutL = clipMix == 0.0f ? unclippedL : unclippedL + clipMix * (clippedL - unclippedL);
+        const float wetOutR = clipMix == 0.0f ? unclippedR : unclippedR + clipMix * (clippedR - unclippedR);
         const float mixedL = delayed[0] + smooth.masterMix * (wetOutL - delayed[0]);
         const float mixedR = delayed[1] + smooth.masterMix * (wetOutR - delayed[1]);
         left[i] = active == 0.0f ? delayed[0] : delayed[0] + active * (mixedL - delayed[0]);

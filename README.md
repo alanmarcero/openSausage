@@ -18,7 +18,7 @@ The plugin ships with 48 factory recipes across 7 genres (12 Uplifting, plus 6 e
 
 ## Signal path
 
-The plugin supports mono-in/mono-out and stereo-in/stereo-out bus layouts (`Width` requires stereo output and preserves the mid signal so added width cancels when summed to mono). Reported latency is fixed at 87 samples due to the 4x linear-phase halfband FIR oversampling in the `Sausage` stage.
+The plugin supports mono-in/mono-out and stereo-in/stereo-out bus layouts (`Width` requires stereo output and preserves the mid signal so added width cancels when summed to mono). Reported latency is fixed at 174 samples due to the 4x linear-phase halfband FIR oversampling in the `Sausage` stage (87 samples) and the post-rack `Soft Clip` stage (87 samples).
 
 The `Algorithm` selector switches DSP across all four stages simultaneously while preserving knob positions, using a 20 ms dual-engine crossfade on mode changes.
 
