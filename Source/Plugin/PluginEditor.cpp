@@ -119,7 +119,8 @@ void LevelMeter::paint(juce::Graphics& g) {
         text(g, tickLabel, {tickX - 14, 44, 28, 15}, 11.5f, juce::Colour(0xffb4c7d0), juce::Font::plain, juce::Justification::centred);
     }
 }
-void LevelMeter::mouseDown(const juce::MouseEvent&) {
+void LevelMeter::mouseDown(const juce::MouseEvent& event) {
+    if (event.mods.isPopupMenu() || event.mods.isAltDown()) return;
     clipped = false;
     repaint();
 }
@@ -378,6 +379,7 @@ float SausageEditor::animationPhase() const noexcept {
     return (phase >= 0.0f ? phase : static_cast<float>(idle)) * juce::MathConstants<float>::twoPi;
 }
 bool SausageEditor::keyPressed(const juce::KeyPress& key) {
+    if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr) return false;
     if (!key.getModifiers().isCommandDown()) return false;
     const auto text = juce::CharacterFunctions::toLowerCase(key.getTextCharacter());
     const auto code = key.getKeyCode();
@@ -453,6 +455,7 @@ void SausageEditor::timerCallback() {
 }
 void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) {
     if (!(event.mods.isPopupMenu() || event.mods.isAltDown())) return;
+    if (dynamic_cast<const juce::TextEditor*>(event.originalComponent) != nullptr) return;
     juce::Component* target = event.eventComponent;
     juce::RangedAudioParameter* param = nullptr;
     while (target != nullptr && target != &editor.content) {
@@ -467,8 +470,15 @@ void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) 
     if (param == nullptr || target == nullptr) return;
     const auto paramId = target->getComponentID();
     const bool locked = editor.ownerProcessor.isParamLocked(paramId);
+    const auto* sliderTarget = dynamic_cast<const juce::Slider*>(target);
+    const bool canEnterValue = sliderTarget != nullptr
+        && sliderTarget->getTextBoxPosition() != juce::Slider::NoTextBox
+        && sliderTarget->isTextBoxEditable();
     juce::PopupMenu menu;
     menu.addItem(1, "Lock Param", true, locked);
+    menu.addItem(2, "Reset to Default");
+    if (canEnterValue) menu.addItem(3, "Enter Value...");
+    menu.addSeparator();
     juce::PopupMenu cc;
     editor.ownerProcessor.midiCc.addMenuItems(cc, paramId);
     menu.addSubMenu("MIDI CC", cc);
@@ -478,12 +488,33 @@ void SausageEditor::ParamLockListener::mouseDown(const juce::MouseEvent& event) 
     menu.addSubMenu("Value", valueMenu);
 
     juce::Component::SafePointer<SausageEditor> safeEditor(&editor);
+    juce::Component::SafePointer<juce::Component> safeTarget(target);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target),
-                       [safeEditor, paramId, locked, values = std::move(valueItems)](int result) {
+                       [safeEditor, safeTarget, paramId, locked, values = std::move(valueItems)](int result) {
         if (safeEditor == nullptr || result == 0) return;
-        if (result == 1) safeEditor->ownerProcessor.setParamLocked(paramId, !locked);
-        if (result != 1 && !safeEditor->ownerProcessor.midiCc.applyMenuItem(paramId, result))
-            safeEditor->ownerProcessor.midiCc.applyValueMenuItem(paramId, result, values);
+        auto& proc = safeEditor->ownerProcessor;
+        if (result == 1) {
+            proc.setParamLocked(paramId, !locked);
+            return;
+        }
+        if (result == 2) {
+            if (auto* p = proc.parameters.getParameter(paramId)) {
+                proc.midiCc.clearOverride(paramId);
+                p->beginChangeGesture();
+                p->setValueNotifyingHost(p->getDefaultValue());
+                p->endChangeGesture();
+            }
+            return;
+        }
+        if (result == 3) {
+            if (auto* slider = dynamic_cast<juce::Slider*>(safeTarget.getComponent());
+                slider != nullptr && slider->getTextBoxPosition() != juce::Slider::NoTextBox && slider->isTextBoxEditable()) {
+                slider->showTextBox();
+            }
+            return;
+        }
+        if (!proc.midiCc.applyMenuItem(paramId, result))
+            proc.midiCc.applyValueMenuItem(paramId, result, values);
     });
 }
 void SausageEditor::paint(juce::Graphics& g) { g.fillAll(juce::Colour(0xff0d1317)); }

@@ -469,9 +469,10 @@ int runOpenSausageSuiteTests() {
         require(std::ranges::none_of(all, [](juce::Component* component) {
             const bool control = dynamic_cast<juce::Slider*>(component) != nullptr
                               || dynamic_cast<juce::ComboBox*>(component) != nullptr
-                              || dynamic_cast<juce::Button*>(component) != nullptr;
+                              || dynamic_cast<juce::Button*>(component) != nullptr
+                              || dynamic_cast<juce::TextEditor*>(component) != nullptr;
             return control && component->getTitle().isEmpty();
-        }), "A slider, combo box, or button is missing a title");
+        }), "A slider, combo box, button, or text editor is missing a title");
         const auto* corner = *std::ranges::find_if(editor->getChildren(), [](juce::Component* child) {
             return dynamic_cast<juce::ResizableCornerComponent*>(child) != nullptr;
         });
@@ -508,6 +509,10 @@ int runOpenSausageSuiteTests() {
     meter.push(0.1f, 5000.0);
     require(meter.isClipped(), "Clip light did not latch above 0 dBFS");
     const auto now = juce::Time::getCurrentTime();
+    meter.mouseDown(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), {},
+                                     juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier),
+                                     0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &meter, &meter, now, {}, now, 1, false));
+    require(meter.isClipped(), "Right-click cleared the clip light");
     meter.mouseDown(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), {}, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
                                      &meter, &meter, now, {}, now, 1, false));
     require(!meter.isClipped(), "A click did not clear the clip light");

@@ -60,6 +60,7 @@ SuiteBar::SuiteBar(SausageProcessor& owner) : processor(owner) {
     deleteButton.onClick = [this] { deletePresetFile(); };
     search.setComponentID("presetSearch");
     search.setName("Preset search");
+    search.setTitle("Preset search");
     search.setTooltip("Filter factory and saved presets. Return loads the first match.");
     search.setTextToShowWhenEmpty("Search presets", juce::Colour(0xffa8bcc6));
     search.setMultiLine(false);
@@ -75,6 +76,7 @@ SuiteBar::SuiteBar(SausageProcessor& owner) : processor(owner) {
     addAndMakeVisible(search);
     name.setComponentID("presetName");
     name.setName("Preset name");
+    name.setTitle("Preset name");
     name.setTooltip("Name for Save and Rename. Return saves.");
     name.setTextToShowWhenEmpty("Preset name", juce::Colour(0xffa8bcc6));
     name.setMultiLine(false);
