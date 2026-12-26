@@ -1,3 +1,7 @@
+# openSausage 1.11.10
+
+- Added right-click parameter reset and formatted direct value entry (`0` on dB controls sets `0.0 dB`), guarded keyboard shortcuts while editing preset search/name text fields, and refreshed all 10 `docs/screenshots/*.png` captures.
+
 # openSausage 1.11.9
 
 - Soft Clip runs through a 4x linear-phase halfband FIR stage with a linear knee up to 70% of the ceiling and a stereo-linked peak guard, keeping highs flat within 0.05 dB at 16 kHz and holding peaks below 0 dBFS. It ran first-order ADAA at 1x without a knee, which rolled off 16 kHz by 6 dB at 48 kHz and added a half-sample comb against Rack Mix. Reported host latency moves from 87 to 174 samples.
