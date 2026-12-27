@@ -4,7 +4,7 @@
 
 namespace {
 const juce::Colour ink(0xffe6f0f5), cream(0xffe6f0f5), panel(0xf2152026);
-constexpr int designWidth = 1160, designHeight = 760;
+constexpr int designWidth = 1160, footerTop = 760, designHeight = footerTop + 22;
 const juce::String masterBypassHint {"Turn off Master bypass to use this."};
 void text(juce::Graphics& g, const juce::String& value, juce::Rectangle<int> box, float height,
           juce::Colour color = ink, int style = juce::Font::plain, juce::Justification align = juce::Justification::centredLeft) {
@@ -535,7 +535,6 @@ void SausageEditor::paintContent(juce::Graphics& g) {
     }
     text(g, "openSausage", {186, 30, 480, 56}, 46.0f, ink, juce::Font::bold);
     text(g, "Saturation / Space / Pitch / Stereo", {190, 94, 330, 25}, 14.0f, ink, juce::Font::bold);
-    text(g, "v" JucePlugin_VersionString, {190, 121, 150, 20}, 14.0f, juce::Colour(0xffc6d6de));
     text(g, "Algorithm", {532, 79, 145, 21}, 15.0f, juce::Colour(0xfff0f6fa), juce::Font::bold);
     text(g, "Preset", {706, 79, 412, 21}, 15.0f, juce::Colour(0xfff0f6fa), juce::Font::bold);
     text(g, "ALAN MARCERO", {930, 31, 196, 24}, 15.0f, ink, juce::Font::bold, juce::Justification::centredRight);
@@ -550,6 +549,8 @@ void SausageEditor::paintContent(juce::Graphics& g) {
     text(g, "COMPRESSION", {738, 623, 126, 22}, 13.0f, juce::Colour(0xfff0f7fa).withAlpha(compressionDimmed ? 0.4f : 1.0f), juce::Font::bold);
     text(g, juce::String(gr, 1) + " dB", {738, 646, 126, 28}, 21.0f, grColour, juce::Font::bold);
     g.setColour(juce::Colour(0xff3b474a)); g.drawHorizontalLine(711, 24, 1136);
+    g.setColour(juce::Colour(0xff0c1418)); g.fillRect(0, footerTop, designWidth, designHeight - footerTop);
+    text(g, "v" JucePlugin_VersionString, {designWidth - 188, footerTop, 160, designHeight - footerTop}, 12.5f, juce::Colour(0xffc6d6de), juce::Font::plain, juce::Justification::centredRight);
     for (const auto point : {juce::Point<float>(10, 10), juce::Point<float>(1150, 10), juce::Point<float>(10, 598), juce::Point<float>(1150, 598)}) {
         g.setColour(ink.withAlpha(0.45f)); g.fillEllipse(point.x - 3, point.y - 3, 6, 6);
         g.setColour(juce::Colour(0xffd8b15a)); g.drawLine(point.x - 2, point.y, point.x + 2, point.y, 1);

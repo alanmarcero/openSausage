@@ -100,11 +100,16 @@ jobs:
           $hash = (Get-FileHash pluginval.zip -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne "c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab") { throw "pluginval.zip SHA-256 mismatch: $hash" }
           Expand-Archive pluginval.zip -DestinationPath pluginval
+          $vst3Bins = Get-ChildItem -Path "$env:ARTEFACTS/VST3/openSausage.vst3/Contents/x86_64-win/*.vst3" -File -ErrorAction Stop
+          if (-not $vst3Bins -or ($vst3Bins | Where-Object { $_.Length -le 0 })) { throw "Missing or empty VST3 binary under Contents/x86_64-win/" }
           ./pluginval/pluginval.exe --strictness-level 5 --validate "$env:ARTEFACTS/VST3/openSausage.vst3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package
         run: |
           New-Item -ItemType Directory -Force package/VST3, package/Standalone | Out-Null
           Copy-Item -Recurse "$env:ARTEFACTS/VST3/openSausage.vst3" package/VST3/
+          $vst3Bins = Get-ChildItem -Path "package/VST3/openSausage.vst3/Contents/x86_64-win/*.vst3" -File -ErrorAction Stop
+          if (-not $vst3Bins -or ($vst3Bins | Where-Object { $_.Length -le 0 })) { throw "Missing or empty VST3 binary under Contents/x86_64-win/" }
           Copy-Item "$env:ARTEFACTS/Standalone/openSausage.exe" package/Standalone/
           python scripts/package_notices.py package
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

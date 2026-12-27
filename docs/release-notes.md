@@ -1,3 +1,7 @@
+# openSausage 1.11.11
+
+- Moved the version readout to a dedicated bottom-right footer strip clear of the preset bar and resize grip, hardened Windows CI VST3 validation and packaging checks, and refreshed editor screenshots.
+
 # openSausage 1.11.10
 
 - Added right-click parameter reset and formatted direct value entry (`0` on dB controls sets `0.0 dB`), guarded keyboard shortcuts while editing preset search/name text fields, and refreshed all 10 `docs/screenshots/*.png` captures.
