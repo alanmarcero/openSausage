@@ -15,7 +15,7 @@ jobs:
       contents: write
     uses: ./.github/workflows/build.yml
   publish:
-    # Releases publish to the public -releases repo via ./release.sh.
+    # Tag pushes publish the GitHub Release in this repository.
     if: false
     needs: build
     runs-on: ubuntu-latest

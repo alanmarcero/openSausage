@@ -2,7 +2,7 @@
 
 A four-stage audio effect plugin that chains saturation, stereo reverb, rising pitch shift, and stereo width behind four coordinated global algorithms.
 
-[Download latest release](https://github.com/alanmarcero/openSausage-releases/releases/latest) | [Install with OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager-releases/releases/latest) | [All plugins](https://alanmarcero.com/plugins)
+[Download latest release](https://github.com/alanmarcero/openSausage/releases/latest) | [Install with OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager-releases/releases/latest) | [All plugins](https://alanmarcero.com/plugins)
 
 ![openSausage](docs/screenshots/preview.png)
 
@@ -54,6 +54,17 @@ Uplifting / Lift Off recipe in Prism mode with active metering and +10.2 st rise
 Bypassed section state showing per-module bypass indicators:
 
 ![openSausage bypassed modules](docs/screenshots/openSausage-bypassed.png)
+
+## Installation
+
+Install with [OpenVST Manager](https://github.com/alanmarcero/alan-m-OpenVSTManager-releases/releases/latest) (recommended) to download and place plugin binaries automatically.
+
+For manual installation on Windows x64, download `openSausage-Windows-x64.zip` from the [latest GitHub Release](https://github.com/alanmarcero/openSausage/releases/latest), extract it, and copy the files you need:
+
+- VST3 (`package/VST3/openSausage.vst3`): `C:\Program Files\Common Files\VST3`
+- Standalone (`package/Standalone/openSausage.exe`): run from any folder
+
+If macOS release archives are published later, standard plugin folders are `/Library/Audio/Plug-Ins/VST3` and `/Library/Audio/Plug-Ins/Components` (AU). Rescan plugins in your DAW after copying files.
 
 ## Formats and platforms
 
